@@ -39,13 +39,47 @@ const render = () => {
 form.addEventListener('input', render);
 render();
 
+// Remember where this visit began (first page, the site that sent it, any ?ref= or utm_source
+// tag), for this tab only. Same code as in blog.js; keep the two in step.
+rememberVisit();
+function rememberVisit() {
+  try {
+    if (sessionStorage.getItem('aasaar.visit')) return;
+    const q = new URLSearchParams(location.search);
+    const from = document.referrer ? new URL(document.referrer).host : '';
+    sessionStorage.setItem('aasaar.visit', JSON.stringify({
+      landing: location.pathname,
+      referrer: from === location.host ? '' : from,
+      ref: q.get('ref') || q.get('utm_source') || '',
+    }));
+  } catch { /* storage blocked: sign-ups still work, just without this */ }
+}
+
+// What each sign-up tells us about how the person got here: the visit's first page, the
+// outside site and link tag that sent them, and the page of ours they came from just before.
+function visitDetails() {
+  let visit = {};
+  try { visit = JSON.parse(sessionStorage.getItem('aasaar.visit')) || {}; } catch {}
+  let previous = '';
+  try {
+    const r = document.referrer && new URL(document.referrer);
+    if (r && r.host === location.host) previous = r.pathname;
+  } catch {}
+  return {
+    landing_page: visit.landing || location.pathname,
+    referrer: visit.referrer || '',
+    ref_tag: visit.ref || '',
+    previous_page: previous,
+  };
+}
+
 document.querySelectorAll('[data-waitlist]').forEach((f) => {
   const status = f.querySelector('.status') || f.parentElement.querySelector('.status');
   const button = f.querySelector('button[type=submit]');
   f.addEventListener('submit', async (ev) => {
     ev.preventDefault();
     const d = new FormData(f);
-    const entry = { email: d.get('email'), ayah: d.get('ayah') || '', question: d.get('question') || '', source: f.dataset.source };
+    const entry = { email: d.get('email'), ayah: d.get('ayah') || '', question: d.get('question') || '', source: f.dataset.source, ...visitDetails() };
     button.disabled = true;
     status.textContent = 'Saving your place…';
     try {
